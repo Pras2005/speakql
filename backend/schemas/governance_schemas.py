@@ -23,6 +23,7 @@ class GovernedQueryResponse(BaseModel):
     result: Optional[List[Dict[str, Any]]] = None
     explainability: ExplainabilityPayload
     error: Optional[str] = None
+    approval_id: Optional[int] = None
 
 # --- Admin Trust Surface Schemas ---
 

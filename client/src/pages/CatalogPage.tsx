@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { catalogApi } from '@/api/catalog';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Panel } from '@/components/ui/Panel';
+import { PermissionBanner } from '@/components/ui/PermissionBanner';
+import { getApiErrorMessage } from '@/lib/errors';
 import { useSessionStore } from '@/store/session';
 
 export function CatalogPage() {
@@ -34,29 +37,71 @@ export function CatalogPage() {
   });
 
   const createTerm = useMutation({
-    mutationFn: async () => catalogApi.createGlossary(newTerm),
+    mutationFn: async () => {
+      if (!newTerm.term.trim()) throw new Error('Glossary term is required');
+      if (!newTerm.definition.trim()) throw new Error('Definition is required');
+      return catalogApi.createGlossary({
+        term: newTerm.term.trim(),
+        definition: newTerm.definition.trim(),
+        maps_to_table: newTerm.maps_to_table.trim() || undefined,
+        maps_to_column: newTerm.maps_to_column.trim() || undefined,
+      });
+    },
     onSuccess: async () => {
       setNewTerm({ term: '', definition: '', maps_to_table: '', maps_to_column: '' });
       await queryClient.invalidateQueries({ queryKey: ['glossary'] });
-      toast.success('Business term added.');
+      toast.success('Glossary term added');
     },
-    onError: () => toast.error('Only compliance admins can create glossary terms.'),
+    onError: (error: unknown) =>
+      toast.error(getApiErrorMessage(error, 'Compliance role required to add glossary terms')),
   });
 
   const createMetric = useMutation({
-    mutationFn: async () => catalogApi.createMetric(newMetric),
+    mutationFn: async () => {
+      if (!newMetric.name.trim()) throw new Error('Metric name is required');
+      if (!newMetric.sql_expression.trim()) throw new Error('SQL expression is required');
+      return catalogApi.createMetric({
+        name: newMetric.name.trim(),
+        sql_expression: newMetric.sql_expression.trim(),
+        description: newMetric.description.trim() || undefined,
+      });
+    },
     onSuccess: async () => {
       setNewMetric({ name: '', sql_expression: '', description: '' });
       await queryClient.invalidateQueries({ queryKey: ['metrics'] });
-      toast.success('Metric definition added.');
+      toast.success('Metric definition added');
     },
-    onError: () => toast.error('Only compliance admins can create metrics.'),
+    onError: (error: unknown) =>
+      toast.error(getApiErrorMessage(error, 'Compliance role required to add metrics')),
+  });
+
+  const publishTable = useMutation({
+    mutationFn: async (entry: { db_id: number; table_name: string; description?: string | null }) =>
+      catalogApi.publish({
+        db_id: entry.db_id,
+        table_name: entry.table_name,
+        description: entry.description || `Published table: ${entry.table_name}`,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['catalog'] });
+      toast.success('Table published');
+    },
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not publish table')),
+  });
+
+  const certifyMetric = useMutation({
+    mutationFn: async (metricId: number) => catalogApi.certifyMetric(metricId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['metrics'] });
+      toast.success('Metric certified');
+    },
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not certify metric')),
   });
 
   return (
-    <div className="layout-two">
+    <div className="layout-two-even">
       <div className="stack">
-        <Panel title="Published tables" subtitle="This semantic layer guides prompt-to-SQL translation and catalog trust.">
+        <Panel title="Catalog tables" subtitle="Published and discovered tables in the semantic layer">
           {entriesQuery.data?.length ? (
             <div className="table-wrap">
               <table>
@@ -65,79 +110,148 @@ export function CatalogPage() {
                     <th>Table</th>
                     <th>Description</th>
                     <th>Status</th>
+                    {canEdit ? <th /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {entriesQuery.data.map((entry) => (
                     <tr key={entry.id}>
-                      <td>{entry.table_name}</td>
-                      <td>{entry.description ?? 'No description yet.'}</td>
-                      <td>{entry.status}</td>
+                      <td className="mono">{entry.table_name}</td>
+                      <td className="text-secondary">{entry.description ?? 'No description'}</td>
+                      <td>
+                        <Badge className={entry.status === 'published' ? 'tag-positive' : ''}>
+                          {entry.status}
+                        </Badge>
+                      </td>
+                      {canEdit ? (
+                        <td>
+                          {entry.status !== 'published' ? (
+                            <Button
+                              tone="secondary"
+                              size="sm"
+                              onClick={() => publishTable.mutate(entry)}
+                              disabled={publishTable.isPending}
+                            >
+                              Publish
+                            </Button>
+                          ) : null}
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <EmptyState title="No published catalog entries." copy="Publish connector tables to feed the semantic layer." />
+            <EmptyState title="No catalog entries" copy="Refresh a connector catalog to discover workspace tables" />
           )}
         </Panel>
 
-        <Panel title="Business glossary" subtitle="Map business language to table and column intent.">
+        <Panel title="Business glossary" subtitle="Domain terms mapped to database tables and columns">
           {glossaryQuery.data?.length ? (
-            <div className="stack">
+            <div className="stack-sm">
               {glossaryQuery.data.map((term) => (
-                <div className="metric-card" key={term.id}>
-                  <strong>{term.term}</strong>
-                  <p className="muted">{term.definition}</p>
-                  <div className="split-inline muted">
-                    <span>{term.maps_to_table ?? 'No table map'}</span>
-                    <span>{term.maps_to_column ?? 'No column map'}</span>
+                <div className="item-card" key={term.id}>
+                  <div className="item-card-head">
+                    <span className="item-card-title">{term.term}</span>
+                    {term.maps_to_table ? (
+                      <Badge>
+                        {term.maps_to_table}
+                        {term.maps_to_column ? `.${term.maps_to_column}` : ''}
+                      </Badge>
+                    ) : null}
                   </div>
+                  <p className="text-secondary" style={{ fontSize: 13 }}>{term.definition}</p>
                 </div>
               ))}
             </div>
           ) : (
-            <EmptyState title="No glossary entries." copy="Add governed business language for the AI layer to reference." />
+            <EmptyState title="No glossary terms" copy="Define business vocabulary to ground SQL generation" />
           )}
         </Panel>
       </div>
 
       <div className="stack">
-        <Panel title="Certified metrics" subtitle="Metrics create stable KPI semantics across workbench and reports.">
+        <Panel title="Metrics" subtitle="Certified SQL expressions injected into the agent context">
           {metricsQuery.data?.length ? (
-            <div className="stack">
+            <div className="stack-sm">
               {metricsQuery.data.map((metric) => (
-                <div className="metric-card" key={metric.id}>
-                  <strong>{metric.name}</strong>
-                  <p className="muted">{metric.description ?? 'No description provided.'}</p>
+                <div className="item-card" key={metric.id}>
+                  <div className="item-card-head">
+                    <span className="item-card-title">{metric.name}</span>
+                    <div className="toolbar">
+                      <Badge className={metric.status === 'certified' ? 'tag-positive' : ''}>
+                        {metric.status}
+                      </Badge>
+                      {canEdit && metric.status !== 'certified' ? (
+                        <Button
+                          tone="secondary"
+                          size="sm"
+                          onClick={() => certifyMetric.mutate(metric.id)}
+                          disabled={certifyMetric.isPending}
+                        >
+                          Certify
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                  {metric.description ? (
+                    <p className="text-secondary" style={{ fontSize: 13 }}>{metric.description}</p>
+                  ) : null}
                   <div className="code-box"><pre>{metric.sql_expression}</pre></div>
                 </div>
               ))}
             </div>
           ) : (
-            <EmptyState title="No metrics yet." copy="Create certified metric expressions to keep KPI logic reusable." />
+            <EmptyState title="No metrics" copy="Add SQL expressions to standardize KPI definitions" />
           )}
         </Panel>
 
-        <Panel title="Add glossary term" subtitle="Only compliance-oriented roles should mutate semantic knowledge.">
+        <Panel title="Add glossary term" subtitle="Map a business term to a table and column">
+          {!canEdit ? <PermissionBanner action="manage" /> : null}
           <form className="form-grid" onSubmit={(event) => { event.preventDefault(); createTerm.mutate(); }}>
-            <input className="input" placeholder="Term" value={newTerm.term} onChange={(event) => setNewTerm((state) => ({ ...state, term: event.target.value }))} />
-            <textarea className="textarea" placeholder="Definition" value={newTerm.definition} onChange={(event) => setNewTerm((state) => ({ ...state, definition: event.target.value }))} />
-            <div className="mini-grid">
-              <input className="input" placeholder="Maps to table" value={newTerm.maps_to_table} onChange={(event) => setNewTerm((state) => ({ ...state, maps_to_table: event.target.value }))} />
-              <input className="input" placeholder="Maps to column" value={newTerm.maps_to_column} onChange={(event) => setNewTerm((state) => ({ ...state, maps_to_column: event.target.value }))} />
+            <div className="field">
+              <label htmlFor="term-name">Term</label>
+              <input id="term-name" className="input" placeholder="ARR" value={newTerm.term} onChange={(event) => setNewTerm((state) => ({ ...state, term: event.target.value }))} />
             </div>
-            <Button disabled={!canEdit}>Add term</Button>
+            <div className="field">
+              <label htmlFor="term-def">Definition</label>
+              <textarea id="term-def" className="textarea" placeholder="Annual recurring revenue" value={newTerm.definition} onChange={(event) => setNewTerm((state) => ({ ...state, definition: event.target.value }))} />
+            </div>
+            <div className="mini-grid">
+              <div className="field">
+                <label htmlFor="term-table">Table</label>
+                <input id="term-table" className="input" placeholder="orders" value={newTerm.maps_to_table} onChange={(event) => setNewTerm((state) => ({ ...state, maps_to_table: event.target.value }))} />
+              </div>
+              <div className="field">
+                <label htmlFor="term-col">Column</label>
+                <input id="term-col" className="input" placeholder="amount" value={newTerm.maps_to_column} onChange={(event) => setNewTerm((state) => ({ ...state, maps_to_column: event.target.value }))} />
+              </div>
+            </div>
+            <Button type="submit" disabled={!canEdit || createTerm.isPending || !newTerm.term.trim() || !newTerm.definition.trim()}>
+              {createTerm.isPending ? 'Adding' : 'Add term'}
+            </Button>
           </form>
         </Panel>
 
-        <Panel title="Add metric" subtitle="Define the source-of-truth SQL expression behind a KPI.">
+        <Panel title="Add metric" subtitle="Define a reusable SQL KPI expression">
+          {!canEdit ? <PermissionBanner action="manage" /> : null}
           <form className="form-grid" onSubmit={(event) => { event.preventDefault(); createMetric.mutate(); }}>
-            <input className="input" placeholder="Metric name" value={newMetric.name} onChange={(event) => setNewMetric((state) => ({ ...state, name: event.target.value }))} />
-            <textarea className="textarea" placeholder="SQL expression" value={newMetric.sql_expression} onChange={(event) => setNewMetric((state) => ({ ...state, sql_expression: event.target.value }))} />
-            <textarea className="textarea" placeholder="Description" value={newMetric.description} onChange={(event) => setNewMetric((state) => ({ ...state, description: event.target.value }))} />
-            <Button disabled={!canEdit}>Add metric</Button>
+            <div className="field">
+              <label htmlFor="metric-name">Metric name</label>
+              <input id="metric-name" className="input" placeholder="Net revenue" value={newMetric.name} onChange={(event) => setNewMetric((state) => ({ ...state, name: event.target.value }))} />
+            </div>
+            <div className="field">
+              <label htmlFor="metric-sql">SQL expression</label>
+              <textarea id="metric-sql" className="textarea sql-input" placeholder="SUM(amount)" value={newMetric.sql_expression} onChange={(event) => setNewMetric((state) => ({ ...state, sql_expression: event.target.value }))} />
+            </div>
+            <div className="field">
+              <label htmlFor="metric-desc">Description</label>
+              <input id="metric-desc" className="input" placeholder="Completed order revenue" value={newMetric.description} onChange={(event) => setNewMetric((state) => ({ ...state, description: event.target.value }))} />
+            </div>
+            <Button type="submit" disabled={!canEdit || createMetric.isPending || !newMetric.name.trim() || !newMetric.sql_expression.trim()}>
+              {createMetric.isPending ? 'Adding' : 'Add metric'}
+            </Button>
           </form>
         </Panel>
       </div>

@@ -25,16 +25,8 @@ export function canAccess(level: AccessLevel | null | undefined, required: Acces
 }
 
 export function grantTone(level: AccessLevel | null | undefined) {
-  switch (level) {
-    case 'discover':
-      return 'pill-discover';
-    case 'query':
-      return 'pill-query';
-    case 'export':
-      return 'pill-export';
-    case 'manage':
-      return 'pill-manage';
-    default:
-      return 'pill-neutral';
+  if (level === 'manage') {
+    return 'tag-accent';
   }
+  return '';
 }

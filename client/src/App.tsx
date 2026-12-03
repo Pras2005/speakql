@@ -26,7 +26,7 @@ function ProtectedLayout() {
   }
 
   if (isPending) {
-    return <div className="route-loader">Rebuilding workspace context...</div>;
+    return <div className="route-loader">Loading workspace</div>;
   }
 
   if (isError) {

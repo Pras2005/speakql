@@ -3,7 +3,7 @@ from models.workflow_model import SavedQuery, SavedQueryRun, QueryComment, Saved
 from repositories.workflow_repository import SavedQueryRepository, QueryCommentRepository
 from services.governance_service import GovernanceService
 from core.request_context import get_request_context
-from datetime import datetime, timezone
+from core.time import utcnow_naive
 import sqlglot
 from sqlglot import exp
 
@@ -63,7 +63,7 @@ class WorkflowService:
             if hasattr(query, key):
                 setattr(query, key, value)
         
-        query.updated_at = datetime.now(timezone.utc)
+        query.updated_at = utcnow_naive()
         updated = await self.query_repo.update(query)
         await self.gov_service.db_service.audit_service.record_event(
             event_type="SAVED_QUERY_UPDATED",
@@ -104,7 +104,7 @@ class WorkflowService:
         updates = {
             "status": SavedQueryStatus.APPROVED,
             "reviewed_by": reviewer_id,
-            "reviewed_at": datetime.now(timezone.utc),
+            "reviewed_at": utcnow_naive(),
             "review_reason": reason
         }
         res = await self.update_query(query_id, updates)
@@ -120,7 +120,7 @@ class WorkflowService:
         updates = {
             "status": SavedQueryStatus.REJECTED,
             "reviewed_by": reviewer_id,
-            "reviewed_at": datetime.now(timezone.utc),
+            "reviewed_at": utcnow_naive(),
             "review_reason": reason
         }
         res = await self.update_query(query_id, updates)
@@ -195,7 +195,7 @@ class WorkflowService:
             row_count = len(result_data) if isinstance(result_data, list) else 0
             
             # Simple result snapshot (hash of the first 100 rows to detect drift)
-            snapshot_payload = json.dumps(result_data[:100], sort_keys=True)
+            snapshot_payload = json.dumps(result_data[:100], sort_keys=True, default=str)
             snapshot_ref = hashlib.sha256(snapshot_payload.encode()).hexdigest()
             
             run = SavedQueryRun(
@@ -335,7 +335,7 @@ class WorkflowService:
             raise ValueError("Only the author can edit this comment")
             
         comment.body = body
-        comment.updated_at = datetime.now(timezone.utc)
+        comment.updated_at = utcnow_naive()
         return await self.comment_repo.update(comment)
 
     async def save_from_history(self, history_id: int, name: str, description: Optional[str] = None) -> SavedQuery:

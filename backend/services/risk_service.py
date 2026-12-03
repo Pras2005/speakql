@@ -27,7 +27,7 @@ class RiskScoringService:
 
         if expression is not None:
             # 1. Write / DDL operations — AST node types, not string keywords
-            write_types = (exp.Insert, exp.Update, exp.Delete, exp.Truncate,
+            write_types = (exp.Insert, exp.Update, exp.Delete, exp.TruncateTable,
                            exp.Drop, exp.Alter, exp.Create)
             for node in expression.find_all(write_types):
                 op_name = type(node).__name__.upper()

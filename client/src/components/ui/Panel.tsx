@@ -17,7 +17,7 @@ export function Panel({
   return (
     <section className={`panel ${className}`.trim()}>
       <div className="panel-header">
-        <div>
+        <div className="panel-title-wrap">
           <h3 className="panel-title">{title}</h3>
           {subtitle ? <p className="panel-subtitle">{subtitle}</p> : null}
         </div>

@@ -1,4 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
 env/
-proj/__pycache__
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+client/dist/
+*.tsbuildinfo
+
+# Secrets & Environment
 .env
+**/.env
+!.env.example
+!**/.env.example
+
+# Local artifacts & demo recordings
+*.mp4
 code_example/
+.port_sessions/
+.codex
+.DS_Store

@@ -3,25 +3,25 @@ version: "3.8"
 services:
   backend:
     build:
-      context: ./proj  # Path to the backend directory
+      context: ./backend
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
     volumes:
-      - ./proj:/app  # Mount the backend code for easy development
-    environment:
-      - ENV_VAR=value  # Add any necessary environment variables for the backend
+      - ./backend:/app
+    env_file:
+      - ./backend/.env
 
   frontend:
     build:
-      context: ./client  # Path to the frontend directory
+      context: ./client
       dockerfile: Dockerfile
     ports:
       - "5173:5173"
     volumes:
-      - ./client:/app  # Mount the frontend code for easy development
-    environment:
-      - ENV_VAR=value  # Add any necessary environment variables for the frontend
+      - ./client:/app
+    env_file:
+      - ./client/.env
     depends_on:
-      - backend  # Ensure backend is ready before starting frontend
+      - backend
 

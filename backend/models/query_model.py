@@ -1,6 +1,7 @@
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, TYPE_CHECKING
-from datetime import datetime, timezone
+from datetime import datetime
+from core.time import utcnow_naive
 
 if TYPE_CHECKING:
     from .db_model import UserDatabase
@@ -17,7 +18,7 @@ class QueryHistory(SQLModel, table=True):
     executed_sql: Optional[str] = None
     success: bool = True
     error_message: Optional[str] = None
-    executed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    executed_at: datetime = Field(default_factory=utcnow_naive)
 
     database: "UserDatabase" = Relationship(
         back_populates="history",

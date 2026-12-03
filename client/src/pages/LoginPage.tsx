@@ -4,8 +4,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { authApi } from '@/api/auth';
-import { useSessionStore } from '@/store/session';
+import { BrandMark } from '@/components/shell/AppShell';
 import { Button } from '@/components/ui/Button';
+import { getApiErrorMessage } from '@/lib/errors';
+import { useSessionStore } from '@/store/session';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -23,44 +25,71 @@ export function LoginPage() {
       await queryClient.invalidateQueries({ queryKey: ['session-bootstrap'] });
       navigate(location.state?.from ?? '/workbench', { replace: true });
     },
-    onError: () => {
-      toast.error('Login failed. Check your credentials and workspace membership.');
+    onError: (error: unknown) => {
+      toast.error(getApiErrorMessage(error, 'Invalid credentials or workspace membership'));
     },
   });
 
   return (
     <div className="auth-shell">
       <section className="auth-hero">
-        <div className="auth-kicker">Governed data access</div>
-        <h1 className="auth-title">Turn natural language into controlled SQL.</h1>
-        <p className="auth-copy">
-          The new client is built around visible grant boundaries. Every connector, export, and schema surface now reflects the active workspace and the database-level access actually returned by the backend.
-        </p>
-        <div className="auth-grid">
-          <div className="auth-stat">
-            <strong>Two-layer security</strong>
-            Workspace role plus per-database grant.
+        <div className="auth-hero-inner">
+          <div className="auth-brand">
+            <BrandMark />
+            <span className="brand-name">SpeakQL</span>
           </div>
-          <div className="auth-stat">
-            <strong>Capability-aware UI</strong>
-            Query, export, and manage actions are visible without pretending they are all allowed.
+          <h1 className="auth-title">Governed SQL for enterprise databases</h1>
+          <p className="auth-copy">
+            Generate, inspect, and execute queries through AST validation, column-level PII masking, human approval routing, and workspace-scoped audit logs.
+          </p>
+        </div>
+
+        <div className="hero-preview" aria-label="Governed query execution preview">
+          <div className="hero-preview-bar">
+            <span className="gate-item active">
+              <span className="status-dot status-ok" />
+              <span>AST pass · Risk 0.10 · Conf 0.90</span>
+            </span>
+            <span>SHA-256 chain valid</span>
           </div>
-          <div className="auth-stat">
-            <strong>Audit-first workflows</strong>
-            Query generation, execution, approval, and export stay inside the governed path.
-          </div>
-          <div className="auth-stat">
-            <strong>Workspace reset on switch</strong>
-            Cache and selected database state re-align when tenancy changes.
+          <div className="hero-preview-body">
+            <div className="hero-preview-sql">
+              SELECT full_name, email, ssn, region FROM public.customers WHERE tier = &apos;enterprise&apos; LIMIT 3;
+            </div>
+            <table className="hero-preview-table">
+              <thead>
+                <tr>
+                  <th>full_name</th>
+                  <th>email</th>
+                  <th>ssn</th>
+                  <th>region</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Aarav Sharma</td>
+                  <td><span className="cell-masked">aa****io</span></td>
+                  <td><span className="cell-redacted">[REDACTED]</span></td>
+                  <td>APAC</td>
+                </tr>
+                <tr>
+                  <td>Elena Rostova</td>
+                  <td><span className="cell-masked">el****om</span></td>
+                  <td><span className="cell-redacted">[REDACTED]</span></td>
+                  <td>EMEA</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
       <section className="auth-panel-wrap">
         <div className="auth-panel">
-          <div className="eyebrow">Access workspace</div>
-          <h2 style={{ marginTop: '0.65rem' }}>Sign in</h2>
-          <p className="muted">Use your SpeakQL credentials. The backend resolves your first active workspace on login.</p>
+          <div className="auth-panel-head">
+            <h2>Sign in</h2>
+            <p>Enter your credentials to open your active workspace</p>
+          </div>
 
           <form
             className="form-grid"
@@ -71,19 +100,34 @@ export function LoginPage() {
           >
             <div className="field">
               <label htmlFor="username">Username</label>
-              <input id="username" className="input" value={username} onChange={(event) => setUsername(event.target.value)} />
+              <input
+                id="username"
+                className="input"
+                autoComplete="username"
+                placeholder="Username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
             </div>
             <div className="field">
               <label htmlFor="password">Password</label>
-              <input id="password" className="input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              <input
+                id="password"
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
             </div>
             <Button type="submit" disabled={loginMutation.isPending}>
-              {loginMutation.isPending ? 'Signing in...' : 'Enter workspace'}
+              {loginMutation.isPending ? 'Signing in' : 'Enter workspace'}
             </Button>
           </form>
 
           <div className="link-row">
-            <span>Need a new tenant footprint?</span>
+            <span>New to SpeakQL?</span>
             <Link to="/signup">Create an account</Link>
           </div>
         </div>

@@ -1,7 +1,8 @@
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, Dict, Any
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
+from core.time import utcnow_naive
 
 class ApprovalStatus(str, Enum):
     PENDING = "pending"
@@ -26,5 +27,5 @@ class ApprovalRequest(SQLModel, table=True):
     risk_score: Optional[float] = None
     denial_reason: Optional[str] = None
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utcnow_naive)
+    updated_at: datetime = Field(default_factory=utcnow_naive)

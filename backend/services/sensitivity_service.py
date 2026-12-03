@@ -9,12 +9,22 @@ class SensitivityService:
     async def get_applicable_rules(self, workspace_id: int, table_names: List[str]) -> Dict[str, List[SensitivityRule]]:
         """
         Returns a mapping of table_name -> list of sensitivity rules.
+        Matches both schema-qualified (e.g. 'public.customers') and unqualified ('customers') names
+        so schema-qualified LLM queries never bypass column-level PII masking.
         """
-        rules_map = {}
+        rules_map: Dict[str, List[SensitivityRule]] = {}
+        seen_lookup: set[str] = set()
         for table in table_names:
-            rules = await self.sensitivity_repo.get_rules_for_table(workspace_id, table)
-            if rules:
-                rules_map[table] = rules
+            candidates = [table]
+            if "." in table:
+                candidates.append(table.split(".")[-1])
+            for candidate in candidates:
+                if candidate in seen_lookup:
+                    continue
+                seen_lookup.add(candidate)
+                rules = await self.sensitivity_repo.get_rules_for_table(workspace_id, candidate)
+                if rules:
+                    rules_map[candidate] = rules
         return rules_map
 
     def resolve_masking_requirement(

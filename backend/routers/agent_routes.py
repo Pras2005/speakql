@@ -9,7 +9,7 @@ from utils.agent import DatabaseAgent
 from auth.auth_bearer import JWTBearer
 from auth.auth_guards import require_analyst
 from utils.sql_safety import validate_sql_safety
-from utils.visualizer import get_db_structure_json
+from utils.visualizer import format_db_structure_for_visualization
 from repositories.database_repository import DatabaseRepository
 from repositories.database_grant_repository import DatabaseGrantRepository
 from repositories.audit_repository import AuditRepository
@@ -125,7 +125,7 @@ async def generate_sql(
         debug=settings.DEBUG,
         semantic_context=semantic_context
     )
-    sql_data = await run_with_timeout(agent.process_request, request.prompt, timeout_seconds=15)
+    sql_data = await run_with_timeout(agent.process_request, request.prompt, timeout_seconds=45)
     
     if not sql_data:
         await db_service.log_query(
@@ -189,7 +189,8 @@ async def execute_sql(
 
     if result.get("status") == "approval_required":
         return GovernedQueryResponse(
-            status="pending_approval", 
+            status="approval_required",
+            approval_id=result.get("approval_id"),
             error=result.get("error"),
             explainability=result["explainability"]
         )
@@ -279,7 +280,7 @@ async def visualize_schema(
     
     ai_provider = AIService.get_provider("gemini")
     agent = DatabaseAgent(user_db=user_db, ai_provider=ai_provider, debug=settings.DEBUG)
-    return await get_db_structure_json(agent)
+    return await format_db_structure_for_visualization(agent)
 
 @router.post("/explain-sql")
 async def explain_sql(
@@ -301,22 +302,37 @@ async def explain_sql(
 
     ai_provider = AIService.get_provider("gemini")
     agent = DatabaseAgent(user_db=user_db, ai_provider=ai_provider, debug=settings.DEBUG)
-    explain_sql = f"EXPLAIN {request.raw_sql}"
-    
+    stripped_sql = request.raw_sql.strip()
+    explain_query = stripped_sql if stripped_sql.upper().startswith("EXPLAIN") else f"EXPLAIN {stripped_sql}"
+
     result = await gov_service.execute_governed_query(
         db_id=request.db_id,
         user_id=user_id,
-        sql=explain_sql,
+        sql=explain_query,
         original_prompt=request.original_prompt,
         agent_tools=agent.tools,
         sql_rationale=request.sql_rationale,
         skip_access_check=True,  # Already checked above
     )
 
+    if result.get("status") == "approval_required":
+        return GovernedQueryResponse(
+            status="approval_required",
+            approval_id=result.get("approval_id"),
+            error=result.get("error"),
+            explainability=result["explainability"]
+        )
+
     if result.get("status") != "success":
         error_code = 400
         if result.get("status") == "denied":
             error_code = 403
+        if "explainability" in result:
+            return GovernedQueryResponse(
+                status=result["status"],
+                error=result.get("error"),
+                explainability=result["explainability"]
+            )
         raise HTTPException(status_code=error_code, detail=result.get("error"))
 
     return {

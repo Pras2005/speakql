@@ -22,7 +22,20 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <App />
-        <Toaster richColors position="top-right" />
+        <Toaster
+          theme="dark"
+          position="bottom-right"
+          toastOptions={{
+            style: {
+              background: '#19191b',
+              border: '1px solid rgba(237, 237, 237, 0.12)',
+              color: '#ededed',
+              borderRadius: '10px',
+              fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+              fontSize: '13px',
+            },
+          }}
+        />
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,

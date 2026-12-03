@@ -9,8 +9,10 @@ import type {
 } from '@/lib/types';
 
 export const catalogApi = {
-  entries() {
-    return api.get<CatalogEntry[]>('/catalog');
+  entries(publishedOnly = false) {
+    return api.get<CatalogEntry[]>('/catalog', {
+      params: { published_only: publishedOnly },
+    });
   },
 
   publish(payload: PublishTablePayload) {
@@ -25,11 +27,19 @@ export const catalogApi = {
     return api.post<BusinessTerm>('/catalog/glossary', payload);
   },
 
-  metrics() {
-    return api.get<MetricDefinition[]>('/catalog/metrics');
+  metrics(certifiedOnly = false) {
+    return api.get<MetricDefinition[]>('/catalog/metrics', {
+      params: { certified_only: certifiedOnly },
+    });
   },
 
   createMetric(payload: MetricPayload) {
     return api.post<MetricDefinition>('/catalog/metrics', payload);
+  },
+
+  certifyMetric(metricId: number) {
+    return api.patch<MetricDefinition>(`/catalog/metrics/${metricId}`, {
+      status: 'certified',
+    });
   },
 };

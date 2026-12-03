@@ -24,6 +24,7 @@ from services.confidence_service import ConfidenceService
 from services.ai_service import AIService
 from utils.agent import DatabaseAgent
 from models.tenant_model import DatabaseAccessLevel
+from models.workflow_model import SavedQueryStatus, SavedQueryVisibility
 from schemas.workflow_schemas import (
     SavedQueryCreate, SavedQueryUpdate, SavedQueryResponse, 
     QueryCommentCreate, QueryCommentUpdate, QueryCommentResponse,

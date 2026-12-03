@@ -1,7 +1,8 @@
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
+from core.time import utcnow_naive, to_utc_naive
 from typing import List, Optional, Tuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,9 +62,11 @@ class AuditRepository:
         else:
             event.previous_hash = "GENESIS"
 
-        # Set timestamp with timezone if not already set
+        # Normalize timestamp to UTC naive for PostgreSQL TIMESTAMP WITHOUT TIME ZONE
         if not event.created_at:
-            event.created_at = datetime.now(timezone.utc)
+            event.created_at = utcnow_naive()
+        else:
+            event.created_at = to_utc_naive(event.created_at)
 
         # Calculate hash
         event.hash = self._calculate_hash(event)
@@ -130,9 +133,9 @@ class AuditRepository:
         if user_id:
             query = query.where(AuditEvent.user_id == user_id)
         if start_date:
-            query = query.where(AuditEvent.created_at >= start_date)
+            query = query.where(AuditEvent.created_at >= to_utc_naive(start_date))
         if end_date:
-            query = query.where(AuditEvent.created_at <= end_date)
+            query = query.where(AuditEvent.created_at <= to_utc_naive(end_date))
 
         if governance_only:
             governance_events = [

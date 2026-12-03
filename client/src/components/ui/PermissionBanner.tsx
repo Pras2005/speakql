@@ -1,8 +1,8 @@
 const messages = {
-  discover: "You don't have schema discovery access for this database.",
-  query: "You don't have query access for this database.",
-  export: "You don't have export access for this database.",
-  manage: 'You need manage access for this database.',
+  discover: 'Schema discovery requires a discover grant on this database',
+  query: 'Running queries requires a query grant on this database',
+  export: 'CSV export requires an export grant on this database',
+  manage: 'This action requires workspace admin or manage access',
 };
 
 export function PermissionBanner({ action }: { action: keyof typeof messages }) {

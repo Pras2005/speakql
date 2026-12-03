@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 _KEYWORD_TO_AST = {
     "DROP": exp.Drop,
     "ALTER": exp.Alter,
-    "TRUNCATE": exp.Truncate,
+    "TRUNCATE": exp.TruncateTable,
     "CREATE": exp.Create,
     "INSERT": exp.Insert,
     "UPDATE": exp.Update,
@@ -100,11 +100,13 @@ class PolicyService:
 
             # 3. Allowed/Blocked Tables and Schemas
             if referenced_tables:
-                # Table-level allowlist
+                # Table-level allowlist (match both schema.table and unqualified table)
                 allowed_tables = rules.get("allowed_tables")
                 if allowed_tables is not None:
+                    allowed_lower = {t.lower() for t in allowed_tables}
                     for table in referenced_tables:
-                        if table not in allowed_tables:
+                        bare = table.split(".")[-1].lower()
+                        if table.lower() not in allowed_lower and bare not in allowed_lower:
                             return {
                                 "allowed": False,
                                 "reason": f"Table '{table}' is not in the allowed list for policy '{policy.name}'",
@@ -114,19 +116,22 @@ class PolicyService:
                 # Schema-level allowlist
                 allowed_schemas = rules.get("allowed_schemas")
                 if allowed_schemas is not None:
+                    allowed_schemas_lower = {s.lower() for s in allowed_schemas}
                     for table in referenced_tables:
-                        schema = table.split('.')[0] if '.' in table else "public"
-                        if schema not in allowed_schemas:
+                        schema = table.split('.')[0].lower() if '.' in table else "public"
+                        if schema not in allowed_schemas_lower:
                             return {
                                 "allowed": False,
                                 "reason": f"Schema '{schema}' is not in the allowed list for policy '{policy.name}'",
                                 "policy_id": policy.id
                             }
 
-                # Blocked tables
+                # Blocked tables (match both schema.table and unqualified table)
                 blocked_tables = rules.get("blocked_tables", [])
+                blocked_lower = {t.lower() for t in blocked_tables}
                 for table in referenced_tables:
-                    if table in blocked_tables:
+                    bare = table.split(".")[-1].lower()
+                    if table.lower() in blocked_lower or bare in blocked_lower:
                         return {
                             "allowed": False,
                             "reason": f"Table '{table}' is blocked by policy '{policy.name}'",

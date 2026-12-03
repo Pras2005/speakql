@@ -8,7 +8,7 @@ from services.risk_service import RiskScoringService
 from services.approval_service import ApprovalService
 from services.masking_service import MaskingService
 from services.confidence_service import ConfidenceService
-from utils.sql_safety import validate_sql_safety, extract_tables
+from utils.sql_safety import validate_sql_safety, extract_tables, extract_explain_inner_sql
 from core.request_context import get_request_context
 from utils.utils import run_with_timeout
 from models.tenant_model import DatabaseAccessLevel
@@ -16,7 +16,7 @@ from models.tenant_model import DatabaseAccessLevel
 logger = logging.getLogger(__name__)
 
 _WRITE_TYPES = (
-    exp.Insert, exp.Update, exp.Delete, exp.Drop, exp.Alter,
+    exp.Insert, exp.Update, exp.Delete, exp.TruncateTable, exp.Drop, exp.Alter,
     exp.Create, exp.Grant, exp.Revoke,
 )
 _READ_TYPES = (exp.Select, exp.Show, exp.Describe, exp.With)
@@ -25,12 +25,15 @@ _READ_TYPES = (exp.Select, exp.Show, exp.Describe, exp.With)
 def _is_write_sql(sql: str) -> bool:
     """Returns True if the SQL is a write/DDL statement, using AST-based detection."""
     try:
-        expressions = sqlglot.parse(sql)
+        expressions = sqlglot.parse(sql, read="postgres")
         if not expressions:
             return False
         expression = expressions[0]
         if not expression:
             return False
+        if isinstance(expression, exp.Command) and str(expression.this).upper() == "EXPLAIN":
+            inner_sql = extract_explain_inner_sql(expression)
+            return _is_write_sql(inner_sql) if inner_sql else False
         # Any dangerous node anywhere, or not a read-only top-level type
         if any(True for _ in expression.find_all(_WRITE_TYPES)):
             return True
@@ -44,17 +47,21 @@ def _inject_limit(sql: str, limit: int) -> str:
     """Injects a LIMIT clause using AST manipulation (safe, not string-based)."""
     try:
         expression = sqlglot.parse_one(sql, read="postgres")
+        if isinstance(expression, exp.Command):
+            # Do not inject LIMIT into EXPLAIN or other non-SELECT commands
+            return sql
         if isinstance(expression, exp.Select):
-            existing_limit = expression.find(exp.Limit)
+            existing_limit = expression.args.get("limit")
             if existing_limit is None:
                 expression = expression.limit(limit)
             else:
-                # Enforce the policy limit if it's stricter than the existing one
+                # Enforce the policy limit only if it's stricter than the query's existing LIMIT
                 try:
-                    existing_value = int(existing_limit.this.this)
+                    limit_expr = existing_limit.expression or existing_limit.this
+                    existing_value = int(limit_expr.this)
                     if limit < existing_value:
                         expression = expression.limit(limit)
-                except (AttributeError, ValueError):
+                except (AttributeError, ValueError, TypeError):
                     expression = expression.limit(limit)
             return expression.sql(dialect="postgres")
     except Exception as exc:

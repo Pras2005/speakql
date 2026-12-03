@@ -5,7 +5,7 @@ from repositories.report_repository import ReportRepository, ReportRunRepository
 from services.workflow_service import WorkflowService
 from services.audit_service import AuditService
 from core.request_context import get_request_context, RequestContext, set_request_context
-from datetime import datetime, timezone
+from core.time import utcnow_naive
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ class ReportService:
         for report in reports:
             # Simple threshold: 1 hour
             if report.last_ran_at:
-                delta = datetime.now(timezone.utc) - report.last_ran_at
+                delta = utcnow_naive() - report.last_ran_at
                 if delta.total_seconds() < 3600:
                     continue
             
@@ -143,34 +143,35 @@ class ReportService:
         status = "success" if result.get("status") == "success" else "failure"
         error_msg = result.get("error") if status == "failure" else None
         
+        # Real-ish delivery logic
+        delivery_outcome = await self._deliver_report(report, status)
+
+        # Log delivery outcome to audit service first so ReportRun.audit_event_id
+        # holds a valid foreign key to auditevent.id (not QueryHistory.id).
+        audit_event = await self.audit_service.record_event(
+            event_type="REPORT_RUN_COMPLETED",
+            user_id=context.user_id,
+            details={
+                "report_id": report.id,
+                "query_id": result.get("query_id"),
+                "status": status,
+                "delivery_outcome": delivery_outcome
+            }
+        )
+
         run = ReportRun(
             report_id=report.id,
             workspace_id=report.workspace_id,
             status=status,
             error_message=error_msg,
-            audit_event_id=result.get("query_id") # Reusing query_id as audit ref
+            audit_event_id=audit_event.id,
+            delivery_outcome=delivery_outcome,
         )
-        
-        # Real-ish delivery logic
-        delivery_outcome = await self._deliver_report(report, status)
-        run.delivery_outcome = delivery_outcome
-        
+
         saved_run = await self.run_repo.create(run)
-        
-        # Log delivery outcome to audit service
-        await self.audit_service.record_event(
-            event_type="REPORT_RUN_COMPLETED",
-            user_id=context.user_id,
-            details={
-                "report_id": report.id,
-                "run_id": saved_run.id,
-                "status": status,
-                "delivery_outcome": delivery_outcome
-            }
-        )
-        
+
         # Update report last_ran_at
-        report.last_ran_at = datetime.now(timezone.utc)
+        report.last_ran_at = utcnow_naive()
         await self.report_repo.update(report)
         
         return saved_run
