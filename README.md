@@ -6,7 +6,7 @@ SpeakQL treats LLM-generated SQL as untrusted input. Instead of letting language
 
 ![SpeakQL 8-Gate Zero-Trust Execution Pipeline](docs/screenshots/architecture.png)
 
-> **Demo Walkthrough:** Drag-and-drop `speakql_demo.mp4` into the GitHub README editor (or attach it to a GitHub Release) to embed the full 3-minute 1080p walkthrough directly here.
+> **Demo Walkthrough (1080p HD, 3m 02s):** [Watch / Download `speakql_demo.mp4`](https://github.com/Pras2005/speakql/releases/download/v1.0.0/speakql_demo.mp4) · [View v1.0.0 Release](https://github.com/Pras2005/speakql/releases/tag/v1.0.0)
 
 ---
 
